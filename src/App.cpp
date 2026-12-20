@@ -11,7 +11,7 @@ void CApp::Init()
 {
   m_network.Init();
 
-  m_daikinCtrl.Reset();
+  m_daikinCtrl.Init();
 }
 
 

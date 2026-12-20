@@ -48,6 +48,9 @@ const char EX_HELP_STR_P[] PROGMEM = "\r\n"
                                   "sclargewin [m]         : Set short cycle large window to [m] minutes (" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_MIN) "-" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_MAX) ")\r\n"
                                   "sclargecount [n]       : Set short cycles allowed during large window to [n] (" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MIN) "-" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MAX) ")\r\n"
                                   "screcovery [m]         : Set short cycle recovery time to [m] minutes (" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MIN) "-" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MAX) ")\r\n"
+                                  "secminoff [m]          : Set secondary zone min. compressor/relay off time (before switching on) to [m] minutes (" STRINGIZE(SEC_MIN_OFF_TIME_MIN) "-" STRINGIZE(SEC_MIN_OFF_TIME_MAX) ")\r\n"
+                                  "secjitter [m]          : Set secondary zone anti-jitter time to [m] minutes (" STRINGIZE(SEC_JITTER_TIME_MIN) "-" STRINGIZE(SEC_JITTER_TIME_MAX) ")\r\n"
+                                  "secminrun [m]          : Set secondary zone min. runtime (before switching off, compressor running) to [m] minutes (" STRINGIZE(SEC_MIN_RUNTIME_MIN) "-" STRINGIZE(SEC_MIN_RUNTIME_MAX) ")\r\n"
                                   ;
 
 // Show copyright + firmware version
@@ -315,6 +318,12 @@ result_code_t CCtrl4DknCommandHandler::CmdInfo(const char *strArgs)
   PrintItemValue(" sc_recovery", m_daikinCtrl.GetShortCycleRecoveryTime(), "m");
 
   CTerminal::println("");
+
+  PrintItemValue("sec_min_off", m_daikinCtrl.GetSecMinOffTime(), "m");
+  PrintItemValue(" sec_jitter", m_daikinCtrl.GetSecJitterTime(), "m");
+  PrintItemValue(" sec_min_run", m_daikinCtrl.GetSecMinRuntime(), "m");
+
+  CTerminal::println("");
   CTerminal::println("");
 
   return pack_result_code(ERR_CODE_OK);
@@ -364,7 +373,7 @@ result_code_t CCtrl4DknCommandHandler::CmdStatus(const char *strArgs)
   // Controls (MQTT switches)
   PrintItemValue("ctrl_en", m_daikinCtrl.GetCtrlOnOff());
   PrintItemValue(" zone_pri_en", m_daikinCtrl.GetCtrlZonePriEnable());
-  PrintItemValue(" zone_sec_en", m_daikinCtrl.GetCtrlZoneSecEnable());
+  PrintItemValue(" zone_sec_en", m_daikinCtrl.GetCtrlZoneSecEnableOn() ? "on" : (m_daikinCtrl.GetCtrlZoneSecEnableOff() ? "off" : "hold"));
   PrintItemValue(" zone_sec_force", m_daikinCtrl.GetCtrlZoneSecForce());
   PrintItemValue(" valve_pri_close_force", m_daikinCtrl.GetCtrlValvePriCloseForce());
   PrintItemValue(" dkn_dis", m_daikinCtrl.GetCtrlDaikinDisable());
@@ -387,6 +396,7 @@ result_code_t CCtrl4DknCommandHandler::CmdStatus(const char *strArgs)
 
   PrintItemValue("dkn_pri_en", m_daikinCtrl.GetDaikinZonePrimaryEnable());
   PrintItemValue(" dkn_sec_en", m_daikinCtrl.GetDaikinZoneSecondaryEnable());
+  PrintItemValue(" zone_sec_allowed", m_daikinCtrl.GetZoneSecondaryAllowed());
   PrintItemValue(" lwt_too_hi", m_daikinCtrl.GetLeavingWaterTooHigh());
   PrintItemValue(" sc_pri", m_daikinCtrl.GetZonePrimaryShortCycleDetected());
   PrintItemValue(" sc_sec", m_daikinCtrl.GetZoneSecondaryShortCycleDetected());
@@ -692,6 +702,45 @@ result_code_t CCtrl4DknCommandHandler::CmdShortCycleRecoveryTime(const char *str
 }
 
 
+result_code_t CCtrl4DknCommandHandler::CmdSecMinOffTime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, SEC_MIN_OFF_TIME_MIN, SEC_MIN_OFF_TIME_MAX);
+  if (result.code != ERR_CODE_OK)
+    return result;
+
+  m_daikinCtrl.SetSecMinOffTime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
+result_code_t CCtrl4DknCommandHandler::CmdSecJitterTime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, SEC_JITTER_TIME_MIN, SEC_JITTER_TIME_MAX);
+  if (result.code != ERR_CODE_OK)
+    return result;
+
+  m_daikinCtrl.SetSecJitterTime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
+result_code_t CCtrl4DknCommandHandler::CmdSecMinRuntime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, SEC_MIN_RUNTIME_MIN, SEC_MIN_RUNTIME_MAX);
+  if (result.code != ERR_CODE_OK)
+    return result;
+
+  m_daikinCtrl.SetSecMinRuntime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
 // Process provided string command
 result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
 {
@@ -844,6 +893,18 @@ result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
   else if (STRIEQUALS(strCommand, "screcovery"))
   {
     result = CmdShortCycleRecoveryTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secminoff"))
+  {
+    result = CmdSecMinOffTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secjitter"))
+  {
+    result = CmdSecJitterTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secminrun"))
+  {
+    result = CmdSecMinRuntime(strArgs);
   }
 
   return result;

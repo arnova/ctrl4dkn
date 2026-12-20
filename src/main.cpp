@@ -1,6 +1,6 @@
 /*
   Ctrl4Dkn - Floor Heating(/Cooling) Controller For Daikin (Hybrid) Heatpump Systems
-  Last update: October 26, 2026
+  Last update: December 19, 2026
   (C) Copyright 2024-2026 by Arno van Amersfoort
   Web                   : https://github.com/arnova/ctrl4dkn
   Email                 : a r n o DOT v a n DOT a m e r s f o o r t AT g m a i l DOT c o m
@@ -357,8 +357,11 @@ void MqttCallback(char* topic, byte *payload, const unsigned int length)
 
   if (STRIEQUALS(subTopic, "/" MQTT_ZONE_SECONDARY_ENABLE "/set"))
   {
-    if (ParseSwitchPayload(bValidInt, iVal, length, CTRL_SWITCH_DEFAULT, bVal))
-      g_app.GetDaikinCtrl().SetCtrlZoneSecEnable(bVal);
+    // Only an exact "on"/"1" or "off"/"0" counts. Anything else ("hold", "unavailable", garbage, empty) = keep current state.
+    // NOTE: "1"/"0" are still accepted from when this was a switch (eg. its retained setter)
+    const bool bOn = (length == 2 && strncmp((const char*) payload, "on", 2) == 0) || (bValidInt && iVal == 1);
+    const bool bOff = (length == 3 && strncmp((const char*) payload, "off", 3) == 0) || (bValidInt && iVal == 0);
+    g_app.GetDaikinCtrl().SetCtrlZoneSecEnable(bOn, bOff);
 
     return;
   }

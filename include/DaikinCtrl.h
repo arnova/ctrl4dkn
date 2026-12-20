@@ -57,6 +57,7 @@ class CDaikinCtrl
 
     CDaikinCtrl(CNetwork& network); // Ctor
 
+    void Init();
     void Loop();
     void Reset();
 
@@ -96,6 +97,9 @@ class CDaikinCtrl
     void SetShortCycleLargeWindow(const uint16_t iTime);
     void SetShortCycleLargeWindowCount(const uint8_t iCount);
     void SetShortCycleRecoveryTime(const uint16_t iTime);
+    void SetSecMinOffTime(const uint16_t iTime);
+    void SetSecJitterTime(const uint16_t iTime);
+    void SetSecMinRuntime(const uint16_t iTime);
 
     void SetP1P2AlthermaOn(const bool bVal) { m_bP1P2AlthermaOn = bVal; };
     void SetP1P2PrimaryZoneRoomTemp(const float fVal) { m_fP1P2PrimaryZoneRoomTemp = fVal; };
@@ -125,8 +129,8 @@ class CDaikinCtrl
 
     void SetCtrlOnOff(const bool bVal) { m_bCtrlEnable = bVal; m_bPublishCtrlEnable = true; };
     void SetCtrlZonePriEnable(const bool bVal) { m_bCtrlZonePriEnable = bVal; m_bPublishCtrlZonePriEnable = true; };
-    void SetCtrlZoneSecEnable(const bool bVal) { m_bCtrlZoneSecEnable = bVal; m_bPublishCtrlZoneSecEnable = true; };
     void SetCtrlZoneSecForce(const bool bVal) { m_bCtrlZoneSecForce = bVal; m_bPublishCtrlZoneSecForce = true; };
+    void SetCtrlZoneSecEnable(const bool bOn, const bool bOff) { m_bCtrlZoneSecEnableOn = bOn; m_bCtrlZoneSecEnableOff = bOff; m_bPublishCtrlZoneSecEnable = true; }; // Both false = hold (keep current state)
     void SetCtrlValvePriCloseForce(const bool bVal) { m_bCtrlValvePriCloseForce = bVal; m_bPublishCtrlValvePriCloseForce = true; };
     void SetCtrlDaikinDisable(const bool bVal) { m_bCtrlDaikinDisable = bVal; m_bPublishCtrlDaikinDisable = true; };
     void SetCtrlGasOnly(const bool bVal) { m_bCtrlGasOnly = bVal; m_bPublishCtrlGasOnly = true; };
@@ -137,8 +141,9 @@ class CDaikinCtrl
 
     bool GetCtrlOnOff() const { return m_bCtrlEnable; };
     bool GetCtrlZonePriEnable() const { return m_bCtrlZonePriEnable; };
-    bool GetCtrlZoneSecEnable() const { return m_bCtrlZoneSecEnable; };
     bool GetCtrlZoneSecForce() const { return m_bCtrlZoneSecForce; };
+    bool GetCtrlZoneSecEnableOn() const { return m_bCtrlZoneSecEnableOn; };
+    bool GetCtrlZoneSecEnableOff() const { return m_bCtrlZoneSecEnableOff; };
     bool GetCtrlValvePriCloseForce() const { return m_bCtrlValvePriCloseForce; };
     bool GetCtrlDaikinDisable() const { return m_bCtrlDaikinDisable; };
     bool GetCtrlGasOnly() const { return m_bCtrlGasOnly; };
@@ -155,6 +160,7 @@ class CDaikinCtrl
     bool GetRoom4ValveOpen() const { return m_bRoom4ValveOpen; };
     bool GetDaikinZonePrimaryEnable() const { return m_bDaikinZonePrimaryEnable; };
     bool GetDaikinZoneSecondaryEnable() const { return m_bDaikinZoneSecondaryEnable; };
+    bool GetZoneSecondaryAllowed() const { return m_bSecAllowed; };
     const char* GetAveragePrimaryZoneRoomTemp() const { return m_strAveragePrimaryZoneRoomTemp; };
     bool GetZonePrimaryShortCycleDetected() const { return m_bZonePrimaryShortCycleDetected; };
     bool GetZoneSecondaryShortCycleDetected() const { return m_bZoneSecondaryShortCycleDetected; };
@@ -175,6 +181,9 @@ class CDaikinCtrl
     uint16_t GetShortCycleLargeWindow() const { return m_iShortCycleLargeWindow; };
     uint8_t GetShortCycleLargeWindowCount() const { return m_iShortCycleLargeWindowCount; };
     uint16_t GetShortCycleRecoveryTime() const { return m_iShortCycleRecoveryTime; };
+    uint16_t GetSecMinOffTime() const { return m_iSecMinOffTime; };
+    uint16_t GetSecJitterTime() const { return m_iSecJitterTime; };
+    uint16_t GetSecMinRuntime() const { return m_iSecMinRuntime; };
 
   private:
     void MqttPublishDiscovery();
@@ -186,6 +195,7 @@ class CDaikinCtrl
     void CheckNetworkWatchDog();
     void Update();
     void UpdateRelays();
+    void UpdateSecondaryAllowed(const bool bPrimaryZoneEnable);
 
     CNetwork& m_network;
 
@@ -214,6 +224,9 @@ class CDaikinCtrl
     uint16_t m_iShortCycleLargeWindow = SHORT_CYCLE_LARGE_WINDOW_DEFAULT; // Minutes
     uint8_t m_iShortCycleLargeWindowCount = SHORT_CYCLE_LARGE_WINDOW_COUNT_DEFAULT;
     uint16_t m_iShortCycleRecoveryTime = SHORT_CYCLE_RECOVERY_TIME_DEFAULT; // Minutes
+    uint16_t m_iSecMinOffTime = SEC_MIN_OFF_TIME_DEFAULT;       // Minutes
+    uint16_t m_iSecJitterTime = SEC_JITTER_TIME_DEFAULT;         // Minutes
+    uint16_t m_iSecMinRuntime = SEC_MIN_RUNTIME_DEFAULT;        // Minutes
 
     bool m_bPublishSettings = true;
 
@@ -239,11 +252,20 @@ class CDaikinCtrl
     bool m_bCtrlZonePriEnable = CTRL_SWITCH_DEFAULT;
     bool m_bPublishCtrlZonePriEnable = true;
 
-    bool m_bCtrlZoneSecEnable = CTRL_SWITCH_DEFAULT;
-    bool m_bPublishCtrlZoneSecEnable = true;
-
     bool m_bCtrlZoneSecForce = CTRL_SWITCH_DEFAULT;
     bool m_bPublishCtrlZoneSecForce = true;
+
+    // Secondary zone enable from HA ("on"/"off"/"hold") and the resulting (compressor protected) secondary allowed state
+    bool m_bCtrlZoneSecEnableOn = false;
+    bool m_bCtrlZoneSecEnableOff = false;
+    bool m_bPublishCtrlZoneSecEnable = true;
+    bool m_bSecAllowed = false;
+    bool m_bPublishSecAllowed = true;
+    bool m_bSecCompressorOn = false;          // Last compressor state seen by UpdateSecondaryAllowed()
+    bool m_bSecRelayOn = false;               // Last secondary (Daikin) relay state seen by UpdateSecondaryAllowed()
+    elapsedMillis m_secChangedTimer;          // Time since the last secondary allowed switch
+    elapsedMillis m_secRelayChangedTimer;     // Time since the last secondary (Daikin) relay switch
+    elapsedMillis m_compressorChangedTimer;   // Time since the last compressor on/off transition
 
     bool m_bCtrlValvePriCloseForce = CTRL_SWITCH_DEFAULT;
     bool m_bPublishCtrlValvePriCloseForce = true;

@@ -44,6 +44,21 @@
 #define SHORT_CYCLE_RECOVERY_TIME_MIN               1
 #define SHORT_CYCLE_RECOVERY_TIME_MAX            1000
 
+// Secondary zone switching (compressor protection): Times are in minutes
+#define SEC_MIN_OFF_TIME_DEFAULT                   63   // Min. compressor off time, or min. secondary relay off time (with the compressor running or off for the anti-jitter time), before switching on
+#define SEC_MIN_OFF_TIME_MIN                        1
+#define SEC_MIN_OFF_TIME_MAX                     1000
+
+#define SEC_JITTER_TIME_DEFAULT                    10   // Anti-jitter: Min. secondary zone on time before switching off with the compressor off, and min. compressor off time before switching on after the relay min. off time
+#define SEC_JITTER_TIME_MIN                         1
+#define SEC_JITTER_TIME_MAX                      1000
+
+#define SEC_MIN_RUNTIME_DEFAULT                    61   // Min. secondary zone on time (and compressor run time) before switching off with the compressor running
+#define SEC_MIN_RUNTIME_MIN                         1
+#define SEC_MIN_RUNTIME_MAX                      1000
+
+
+
 // Network watchdog timer settings
 #define NETWORK_WATCHDOG_TIMEOUT_DEFAULT        900   // Seconds = 15 minutes
 #define NETWORK_WATCHDOG_TIMEOUT_MIN            60    // Seconds = 1 minute (0 = disabled)
