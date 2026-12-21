@@ -48,6 +48,8 @@ const char EX_HELP_STR_P[] PROGMEM = "\r\n"
                                   "sclargewin [m]         : Set short cycle large window to [m] minutes (" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_MIN) "-" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_MAX) ")\r\n"
                                   "sclargecount [n]       : Set short cycles allowed during large window to [n] (" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MIN) "-" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MAX) ")\r\n"
                                   "screcovery [m]         : Set short cycle recovery time to [m] minutes (" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MIN) "-" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MAX) ")\r\n"
+                                  "secminoff [m]          : Set secondary zone min. compressor/relay off time (before switching on) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MAX) ")\r\n"
+                                  "secminon [m]           : Set secondary zone min. compressor on time (before switching off) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MAX) ")\r\n"
                                   ;
 
 // Show copyright + firmware version
@@ -315,6 +317,11 @@ result_code_t CCtrl4DknCommandHandler::CmdInfo(const char *strArgs)
   PrintItemValue(" sc_recovery", m_daikinCtrl.GetShortCycleRecoveryTime(), "m");
 
   CTerminal::println("");
+
+  PrintItemValue("zone_sec_min_off", m_daikinCtrl.GetZoneSecMinOffTime(), "m");
+  PrintItemValue(" zone_sec_min_on", m_daikinCtrl.GetZoneSecMinOnTime(), "m");
+
+  CTerminal::println("");
   CTerminal::println("");
 
   return pack_result_code(ERR_CODE_OK);
@@ -364,7 +371,7 @@ result_code_t CCtrl4DknCommandHandler::CmdStatus(const char *strArgs)
   // Controls (MQTT switches)
   PrintItemValue("ctrl_en", m_daikinCtrl.GetCtrlOnOff());
   PrintItemValue(" zone_pri_en", m_daikinCtrl.GetCtrlZonePriEnable());
-  PrintItemValue(" zone_sec_en", m_daikinCtrl.GetCtrlZoneSecEnable());
+  PrintItemValue(" zone_sec_en", m_daikinCtrl.GetCtrlZoneSecEnableOn() ? "on" : (m_daikinCtrl.GetCtrlZoneSecEnableOff() ? "off" : "hold"));
   PrintItemValue(" zone_sec_force", m_daikinCtrl.GetCtrlZoneSecForce());
   PrintItemValue(" valve_pri_close_force", m_daikinCtrl.GetCtrlValvePriCloseForce());
   PrintItemValue(" dkn_dis", m_daikinCtrl.GetCtrlDaikinDisable());
@@ -387,6 +394,7 @@ result_code_t CCtrl4DknCommandHandler::CmdStatus(const char *strArgs)
 
   PrintItemValue("dkn_pri_en", m_daikinCtrl.GetDaikinZonePrimaryEnable());
   PrintItemValue(" dkn_sec_en", m_daikinCtrl.GetDaikinZoneSecondaryEnable());
+  PrintItemValue(" zone_sec_allowed", m_daikinCtrl.GetZoneSecondaryAllowed());
   PrintItemValue(" lwt_too_hi", m_daikinCtrl.GetLeavingWaterTooHigh());
   PrintItemValue(" sc_pri", m_daikinCtrl.GetZonePrimaryShortCycleDetected());
   PrintItemValue(" sc_sec", m_daikinCtrl.GetZoneSecondaryShortCycleDetected());
@@ -692,6 +700,36 @@ result_code_t CCtrl4DknCommandHandler::CmdShortCycleRecoveryTime(const char *str
 }
 
 
+result_code_t CCtrl4DknCommandHandler::CmdZoneSecMinOffTime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, ZONE_SEC_MIN_OFF_TIME_MIN, ZONE_SEC_MIN_OFF_TIME_MAX);
+  if (result.code != ERR_CODE_OK)
+  {
+    return result;
+  }
+
+  m_daikinCtrl.SetZoneSecMinOffTime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
+result_code_t CCtrl4DknCommandHandler::CmdZoneSecMinOnTime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, ZONE_SEC_MIN_ON_TIME_MIN, ZONE_SEC_MIN_ON_TIME_MAX);
+  if (result.code != ERR_CODE_OK)
+  {
+    return result;
+  }
+
+  m_daikinCtrl.SetZoneSecMinOnTime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
 // Process provided string command
 result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
 {
@@ -844,6 +882,14 @@ result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
   else if (STRIEQUALS(strCommand, "screcovery"))
   {
     result = CmdShortCycleRecoveryTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secminoff"))
+  {
+    result = CmdZoneSecMinOffTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secminon"))
+  {
+    result = CmdZoneSecMinOnTime(strArgs);
   }
 
   return result;

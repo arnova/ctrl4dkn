@@ -7,7 +7,7 @@
 // Control topics
 #define MQTT_CONTROLLER_ON_OFF                  "controller_enable"
 #define MQTT_ZONE_PRIMARY_ENABLE                "zone_primary_enable"
-#define MQTT_ZONE_SECONDARY_ENABLE              "zone_secondary_enable"
+#define MQTT_ZONE_SECONDARY_ENABLE              "zone_secondary_enable"   // Payload: "on" (or "1"), "off" (or "0") or "hold"
 #define MQTT_ZONE_SECONDARY_FORCE               "zone_secondary_force"
 #define MQTT_VALVE_PRIMARY_CLOSE_FORCE          "valve_primary_close_force"
 #define MQTT_DAIKIN_DISABLE                     "daikin_disable"
@@ -26,6 +26,7 @@
 #define MQTT_VALVE_ROOM4_OPEN                   "valve_room_4_open"
 #define MQTT_DAIKIN_PRIMARY_ENABLED             "daikin_primary_enabled"
 #define MQTT_DAIKIN_SECONDARY_ENABLED           "daikin_secondary_enabled"
+#define MQTT_ZONE_SECONDARY_ALLOWED             "zone_secondary_allowed"
 #define MQTT_LEAVING_WATER_TOO_HIGH             "leaving_water_too_high"
 #define MQTT_AVG_ROOM_TEMPERATURE               "temperature_room_averaged"
 #define MQTT_SHORT_CYCLE_PRIMARY_DETECTED       "short_cycle_zone_primary_detected"
@@ -54,6 +55,8 @@
 #define MQTT_SC_LARGE_WINDOW                    "short_cycle_large_window"
 #define MQTT_SC_LARGE_WINDOW_COUNT              "short_cycle_large_window_count"
 #define MQTT_SC_RECOVERY_TIME                   "short_cycle_recovery_time"
+#define MQTT_ZONE_SEC_MIN_OFF_TIME              "zone_secondary_min_off_time"
+#define MQTT_ZONE_SEC_MIN_ON_TIME               "zone_secondary_min_on_time"
 
 // Home Assistant birth/last will topic (HA publishes "online" here after it (re)started)
 #define MQTT_HA_STATUS_TOPIC                    "homeassistant/status"

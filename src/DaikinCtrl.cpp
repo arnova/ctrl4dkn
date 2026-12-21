@@ -46,6 +46,9 @@ void CDaikinCtrl::LoadSettings()
 
   ApplyShortCycleConfig();
 
+  CEepromSettings::Load(EEPROM_ZONE_SEC_MIN_OFF, m_iZoneSecMinOffTime, ZONE_SEC_MIN_OFF_TIME_MIN, ZONE_SEC_MIN_OFF_TIME_MAX, ZONE_SEC_MIN_OFF_TIME_DEFAULT);
+  CEepromSettings::Load(EEPROM_ZONE_SEC_MIN_ON, m_iZoneSecMinOnTime, ZONE_SEC_MIN_ON_TIME_MIN, ZONE_SEC_MIN_ON_TIME_MAX, ZONE_SEC_MIN_ON_TIME_DEFAULT);
+
   m_bPublishSettings = true;
 }
 
@@ -62,6 +65,9 @@ void CDaikinCtrl::Reset()
   m_shortCycleSecondary.Reset();
 
   m_roomTempRollingAverager.Reset();
+
+  // Restart the secondary zone switching state machine (disables the secondary zone first)
+  m_iSecState = STATE_IDLE;
 
   LoadSettings();
 }
@@ -84,7 +90,13 @@ void CDaikinCtrl::MqttPublishDiscovery()
   // Publish MQTT config for eg. HA discovery and subscribe to control topics
   mqttClient.PublishSwitchConfig(MQTT_CONTROLLER_ON_OFF);
   mqttClient.PublishSwitchConfig(MQTT_ZONE_PRIMARY_ENABLE);
-  mqttClient.PublishSwitchConfig(MQTT_ZONE_SECONDARY_ENABLE);
+
+  // Secondary zone enable used to be a switch: Remove its (retained) config, so HA drops the stale switch entity.
+  // NOTE: Must be done before publishing the select config, as unpublishing also unsubscribes the (same) setter topic
+  mqttClient.UnpublishSwitchConfig(MQTT_ZONE_SECONDARY_ENABLE);
+  static const char* const SEC_ENABLE_OPTIONS[] = { "on", "off", "hold" };
+  mqttClient.PublishSelectConfig(MQTT_ZONE_SECONDARY_ENABLE, SEC_ENABLE_OPTIONS, 3);
+
   mqttClient.PublishSwitchConfig(MQTT_ZONE_SECONDARY_FORCE);
   mqttClient.PublishSwitchConfig(MQTT_VALVE_PRIMARY_CLOSE_FORCE);
   mqttClient.PublishSwitchConfig(MQTT_DAIKIN_DISABLE);
@@ -112,6 +124,7 @@ void CDaikinCtrl::MqttPublishDiscovery()
   mqttClient.PublishBinarySensorConfig(MQTT_VALVE_ZONE_PRIMARY_OPEN);
   mqttClient.PublishBinarySensorConfig(MQTT_DAIKIN_PRIMARY_ENABLED);
   mqttClient.PublishBinarySensorConfig(MQTT_DAIKIN_SECONDARY_ENABLED);
+  mqttClient.PublishBinarySensorConfig(MQTT_ZONE_SECONDARY_ALLOWED);
   mqttClient.PublishBinarySensorConfig(MQTT_LEAVING_WATER_TOO_HIGH);
   mqttClient.PublishBinarySensorConfig(MQTT_SHORT_CYCLE_PRIMARY_DETECTED);
   mqttClient.PublishBinarySensorConfig(MQTT_SHORT_CYCLE_SECONDARY_DETECTED);
@@ -143,6 +156,8 @@ void CDaikinCtrl::MqttPublishDiscovery()
   mqttClient.PublishSensorConfig(MQTT_SC_LARGE_WINDOW, "min", "", "", true);
   mqttClient.PublishSensorConfig(MQTT_SC_LARGE_WINDOW_COUNT, "", "", "", true);
   mqttClient.PublishSensorConfig(MQTT_SC_RECOVERY_TIME, "min", "", "", true);
+  mqttClient.PublishSensorConfig(MQTT_ZONE_SEC_MIN_OFF_TIME, "min", "", "", true);
+  mqttClient.PublishSensorConfig(MQTT_ZONE_SEC_MIN_ON_TIME, "min", "", "", true);
 }
 
 
@@ -225,6 +240,8 @@ bool CDaikinCtrl::MqttPublishValues()
     mqttClient.PublishUInt(MQTT_SC_LARGE_WINDOW, m_iShortCycleLargeWindow);
     mqttClient.PublishUInt(MQTT_SC_LARGE_WINDOW_COUNT, m_iShortCycleLargeWindowCount);
     mqttClient.PublishUInt(MQTT_SC_RECOVERY_TIME, m_iShortCycleRecoveryTime);
+    mqttClient.PublishUInt(MQTT_ZONE_SEC_MIN_OFF_TIME, m_iZoneSecMinOffTime);
+    mqttClient.PublishUInt(MQTT_ZONE_SEC_MIN_ON_TIME, m_iZoneSecMinOnTime);
   }
 
   // Publish these MQTT values (if any) when timer expires (and connected)
@@ -234,7 +251,13 @@ bool CDaikinCtrl::MqttPublishValues()
 
     MqttPublishBool(MQTT_CONTROLLER_ON_OFF, m_bPublishCtrlEnable, m_bCtrlEnable);
     MqttPublishBool(MQTT_ZONE_PRIMARY_ENABLE, m_bPublishCtrlZonePriEnable, m_bCtrlZonePriEnable);
-    MqttPublishBool(MQTT_ZONE_SECONDARY_ENABLE, m_bPublishCtrlZoneSecEnable, m_bCtrlZoneSecEnable);
+
+    if (m_bPublishCtrlZoneSecEnable || m_bMqttRepublish)
+    {
+      m_bPublishCtrlZoneSecEnable = false;
+      mqttClient.PublishMessage(MQTT_ZONE_SECONDARY_ENABLE, m_bCtrlZoneSecEnableOn ? "on" : (m_bCtrlZoneSecEnableOff ? "off" : "hold"));
+    }
+
     MqttPublishBool(MQTT_ZONE_SECONDARY_FORCE, m_bPublishCtrlZoneSecForce, m_bCtrlZoneSecForce);
     MqttPublishBool(MQTT_VALVE_PRIMARY_CLOSE_FORCE, m_bPublishCtrlValvePriCloseForce, m_bCtrlValvePriCloseForce);
     MqttPublishBool(MQTT_DAIKIN_DISABLE, m_bPublishCtrlDaikinDisable, m_bCtrlDaikinDisable);
@@ -263,6 +286,7 @@ bool CDaikinCtrl::MqttPublishValues()
     MqttPublishBool(MQTT_VALVE_ZONE_PRIMARY_OPEN, m_bPublishValveZonePrimaryOpen, m_bValveZonePrimaryOpen);
     MqttPublishBool(MQTT_DAIKIN_PRIMARY_ENABLED, m_bPublishDaikinZonePrimaryEnable, m_bDaikinZonePrimaryEnable);
     MqttPublishBool(MQTT_DAIKIN_SECONDARY_ENABLED, m_bPublishDaikinZoneSecondaryEnable, m_bDaikinZoneSecondaryEnable);
+    MqttPublishBool(MQTT_ZONE_SECONDARY_ALLOWED, m_bPublishZoneSecEnable, m_bZoneSecEnable);
 
     if (m_bPublishAveragePrimaryZoneRoomTemp || m_bMqttRepublish)
     {
@@ -427,6 +451,24 @@ void CDaikinCtrl::SetShortCycleRecoveryTime(const uint16_t iTime)
   if (CEepromSettings::Store(EEPROM_SC_RECOVERY, m_iShortCycleRecoveryTime, iTime))
   {
     ApplyShortCycleConfig();
+    m_bPublishSettings = true;
+  }
+}
+
+
+void CDaikinCtrl::SetZoneSecMinOffTime(const uint16_t iTime)
+{
+  if (CEepromSettings::Store(EEPROM_ZONE_SEC_MIN_OFF, m_iZoneSecMinOffTime, iTime))
+  {
+    m_bPublishSettings = true;
+  }
+}
+
+
+void CDaikinCtrl::SetZoneSecMinOnTime(const uint16_t iTime)
+{
+  if (CEepromSettings::Store(EEPROM_ZONE_SEC_MIN_ON, m_iZoneSecMinOnTime, iTime))
+  {
     m_bPublishSettings = true;
   }
 }
@@ -622,6 +664,107 @@ void CDaikinCtrl::CheckNetworkWatchDog()
 }
 
 
+void CDaikinCtrl::SetZoneSecEnable(const bool bVal)
+{
+  if (m_bZoneSecEnable != bVal)
+  {
+    m_bZoneSecEnable = bVal;
+    m_bPublishZoneSecEnable = true;
+  }
+}
+
+
+void CDaikinCtrl::UpdateSecondaryEnable()
+{
+  if (m_bP1P2CompressorOn)
+  {
+    m_CompOffTimer = 0;
+  }
+  else
+  {
+    m_CompOnTimer = 0;
+  }
+
+  // NOTE: Use the actual Daikin secondary zone relay state (eg. off when Daikin is disabled or during floor protection)
+  if (m_bDaikinZoneSecondaryEnable)
+  {
+    m_DaikinSecOffTimer = 0;
+  }
+
+  switch (m_iSecState)
+  {
+    case STATE_IDLE:
+    {
+      SetZoneSecEnable(false);
+      m_iSecState = STATE_WAIT_STATE;
+    }
+    break;
+
+    case STATE_WAIT_STATE:
+    {
+      if (m_bCtrlZoneSecEnableOn)
+      {
+        SetZoneSecEnable(true);
+        m_CompOnTimer = 0; // Start counting for secondary compressor on
+        m_iSecState = STATE_COMP_WAIT;
+      }
+    }
+    break;
+
+    case STATE_COMP_WAIT:
+    {
+      if (m_bP1P2CompressorOn)
+      {
+        m_iSecState = STATE_SEC_OFF_WAIT;
+      }
+      else if (m_bCtrlZoneSecEnableOff)
+      {
+        // Switched off before the compressor started: Switch off right away, but still apply the min. off time (the compressor may have run briefly)
+        SetZoneSecEnable(false);
+        m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+      }
+    }
+    break;
+
+    case STATE_SEC_OFF_WAIT:
+    {
+      if (m_bCtrlZoneSecEnableOff)
+      {
+        m_iSecState = STATE_SEC_OFF_LOCKOUT_WAIT;
+      }
+    }
+    break;
+
+    case STATE_SEC_OFF_LOCKOUT_WAIT:
+    {
+      // May only turn off when either compressor is off (due to eg. overshoot or defrost) or our compressor on duration is long enough
+      if (m_bCtrlZoneSecEnableOn)
+      {
+        // Switched on again before we switched off: Keep secondary zone on
+        m_iSecState = STATE_SEC_OFF_WAIT;
+      }
+      else if (!m_bP1P2CompressorOn || m_CompOnTimer > (uint32_t) m_iZoneSecMinOnTime * 60000UL)
+      {
+        SetZoneSecEnable(false);
+        m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+      }
+    }
+    break;
+
+    case STATE_SEC_ON_LOCKOUT_WAIT:
+    {
+      // When either compressor or Daikin secondary zone relay has been off long enough, allow secondary heating again
+      const uint32_t iMinOffTimeMs = (uint32_t) m_iZoneSecMinOffTime * 60000UL;
+      if (m_DaikinSecOffTimer > iMinOffTimeMs || m_CompOffTimer > iMinOffTimeMs)
+      {
+        m_iSecState = STATE_IDLE;
+      }
+    }
+    break;
+  }
+}
+
+
 void CDaikinCtrl::Update()
 {
   // Update if room valves need to open
@@ -647,7 +790,7 @@ void CDaikinCtrl::Update()
 
   const bool bPrimaryZoneEnable = m_bCtrlZonePriEnable && !(m_bShortCyclePrevention && m_bZonePrimaryShortCycleDetected);
 
-  bool bSecondaryZoneEnable = m_bCtrlZoneSecEnable && !(m_bShortCyclePrevention && m_bZoneSecondaryShortCycleDetected);
+  bool bSecondaryZoneEnable = m_bZoneSecEnable && !(m_bShortCyclePrevention && m_bZoneSecondaryShortCycleDetected);
 
 #ifdef SECONDARY_ZONE_ENABLE
   bSecondaryZoneEnable |= !digitalRead(SECONDARY_ZONE_ENABLE);
@@ -908,6 +1051,7 @@ void CDaikinCtrl::UpdateRelays()
 }
 
 
+// Runs every 1 ms
 void CDaikinCtrl::Loop()
 {
   // Update uptime
@@ -924,6 +1068,7 @@ void CDaikinCtrl::Loop()
       }
     }
 
+    UpdateSecondaryEnable();
     Update();
 
     m_loopTimer = 0;

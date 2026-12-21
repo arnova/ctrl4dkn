@@ -44,6 +44,15 @@
 #define SHORT_CYCLE_RECOVERY_TIME_MIN               1
 #define SHORT_CYCLE_RECOVERY_TIME_MAX            1000
 
+// Secondary zone switching (compressor protection)
+#define ZONE_SEC_MIN_OFF_TIME_DEFAULT              63 // Minutes
+#define ZONE_SEC_MIN_OFF_TIME_MIN                   5 // Minutes
+#define ZONE_SEC_MIN_OFF_TIME_MAX                 240 // Minutes
+
+#define ZONE_SEC_MIN_ON_TIME_DEFAULT               63 // Minutes
+#define ZONE_SEC_MIN_ON_TIME_MIN                    5 // Minutes
+#define ZONE_SEC_MIN_ON_TIME_MAX                  240 // Minutes
+
 // Network watchdog timer settings
 #define NETWORK_WATCHDOG_TIMEOUT_DEFAULT        900   // Seconds = 15 minutes
 #define NETWORK_WATCHDOG_TIMEOUT_MIN            60    // Seconds = 1 minute (0 = disabled)

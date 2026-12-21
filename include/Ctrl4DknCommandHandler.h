@@ -68,6 +68,8 @@ class CCtrl4DknCommandHandler : public CCommandHandler
     result_code_t CmdShortCycleLargeWindow(const char *strArgs);
     result_code_t CmdShortCycleLargeWindowCount(const char *strArgs);
     result_code_t CmdShortCycleRecoveryTime(const char *strArgs);
+    result_code_t CmdZoneSecMinOffTime(const char *strArgs);
+    result_code_t CmdZoneSecMinOnTime(const char *strArgs);
     result_code_t CmdRestartNet(const char *strArgs);
 };
 #endif // CTRL4DKN_COMMAND_HANDLER_H
