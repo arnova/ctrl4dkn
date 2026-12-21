@@ -48,6 +48,7 @@ void CDaikinCtrl::LoadSettings()
 
   CEepromSettings::Load(EEPROM_ZONE_SEC_MIN_OFF, m_iZoneSecMinOffTime, ZONE_SEC_MIN_OFF_TIME_MIN, ZONE_SEC_MIN_OFF_TIME_MAX, ZONE_SEC_MIN_OFF_TIME_DEFAULT);
   CEepromSettings::Load(EEPROM_ZONE_SEC_MIN_ON, m_iZoneSecMinOnTime, ZONE_SEC_MIN_ON_TIME_MIN, ZONE_SEC_MIN_ON_TIME_MAX, ZONE_SEC_MIN_ON_TIME_DEFAULT);
+  CEepromSettings::Load(EEPROM_ZONE_SEC_COMP_START, m_iZoneSecCompStartTime, ZONE_SEC_COMP_START_TIME_MIN, ZONE_SEC_COMP_START_TIME_MAX, ZONE_SEC_COMP_START_TIME_DEFAULT);
 
   m_bPublishSettings = true;
 }
@@ -158,6 +159,7 @@ void CDaikinCtrl::MqttPublishDiscovery()
   mqttClient.PublishSensorConfig(MQTT_SC_RECOVERY_TIME, "min", "", "", true);
   mqttClient.PublishSensorConfig(MQTT_ZONE_SEC_MIN_OFF_TIME, "min", "", "", true);
   mqttClient.PublishSensorConfig(MQTT_ZONE_SEC_MIN_ON_TIME, "min", "", "", true);
+  mqttClient.PublishSensorConfig(MQTT_ZONE_SEC_COMP_START_TIME, "min", "", "", true);
 }
 
 
@@ -242,6 +244,7 @@ bool CDaikinCtrl::MqttPublishValues()
     mqttClient.PublishUInt(MQTT_SC_RECOVERY_TIME, m_iShortCycleRecoveryTime);
     mqttClient.PublishUInt(MQTT_ZONE_SEC_MIN_OFF_TIME, m_iZoneSecMinOffTime);
     mqttClient.PublishUInt(MQTT_ZONE_SEC_MIN_ON_TIME, m_iZoneSecMinOnTime);
+    mqttClient.PublishUInt(MQTT_ZONE_SEC_COMP_START_TIME, m_iZoneSecCompStartTime);
   }
 
   // Publish these MQTT values (if any) when timer expires (and connected)
@@ -474,6 +477,15 @@ void CDaikinCtrl::SetZoneSecMinOnTime(const uint16_t iTime)
 }
 
 
+void CDaikinCtrl::SetZoneSecCompStartTime(const uint16_t iTime)
+{
+  if (CEepromSettings::Store(EEPROM_ZONE_SEC_COMP_START, m_iZoneSecCompStartTime, iTime))
+  {
+    m_bPublishSettings = true;
+  }
+}
+
+
 void CDaikinCtrl::UpdateLeavingWaterTooHigh(const bool bVal)
 {
   if (m_bLeavingWaterTooHigh != bVal)
@@ -676,7 +688,10 @@ void CDaikinCtrl::SetZoneSecEnable(const bool bVal)
 
 void CDaikinCtrl::UpdateSecondaryEnable()
 {
-  if (m_bP1P2CompressorOn)
+  // NOTE: For the compressor on/off timers, an active defrost also counts as compressor on
+  const bool bCompressorOn = m_bP1P2CompressorOn || m_bP1P2DefrostActive;
+
+  if (bCompressorOn)
   {
     m_CompOffTimer = 0;
   }
@@ -690,6 +705,10 @@ void CDaikinCtrl::UpdateSecondaryEnable()
   {
     m_DaikinSecOffTimer = 0;
   }
+  else
+  {
+    m_DaikinSecOnTimer = 0;
+  }
 
   switch (m_iSecState)
   {
@@ -700,6 +719,7 @@ void CDaikinCtrl::UpdateSecondaryEnable()
     }
     break;
 
+    // Wait for mqtt secondary zone enable on = true
     case STATE_WAIT_STATE:
     {
       if (m_bCtrlZoneSecEnableOn)
@@ -711,6 +731,7 @@ void CDaikinCtrl::UpdateSecondaryEnable()
     }
     break;
 
+    // Wait for compressor to turn on
     case STATE_COMP_WAIT:
     {
       if (m_bP1P2CompressorOn)
@@ -719,7 +740,37 @@ void CDaikinCtrl::UpdateSecondaryEnable()
       }
       else if (m_bCtrlZoneSecEnableOff)
       {
-        // Switched off before the compressor started: Switch off right away, but still apply the min. off time (the compressor may have run briefly)
+        if (m_bDaikinZoneSecondaryEnable)
+        {
+          // Daikin secondary relay is on, so the compressor may be about to start: Give it the start time first
+          m_iSecState = STATE_SEC_OFF_START_WAIT;
+        }
+        else
+        {
+          // No pending Daikin request: Switch off right away, but still apply the min. off time (the compressor may have run briefly)
+          SetZoneSecEnable(false);
+          m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+        }
+      }
+    }
+    break;
+
+    case STATE_SEC_OFF_START_WAIT:
+    {
+      // Switched off while the Daikin secondary relay is on but the compressor hasn't started yet
+      if (m_bCtrlZoneSecEnableOn)
+      {
+        // Switched on again: Back to waiting for the compressor
+        m_iSecState = STATE_COMP_WAIT;
+      }
+      else if (bCompressorOn)
+      {
+        // Compressor started after all: Apply the min. on time before switching off
+        m_iSecState = STATE_SEC_OFF_LOCKOUT_WAIT;
+      }
+      else if (!m_bDaikinZoneSecondaryEnable || m_DaikinSecOnTimer > (uint32_t) m_iZoneSecCompStartTime * 60000UL)
+      {
+        // Relay off (eg. primary zone took over) or compressor didn't start within the start time: Switch off
         SetZoneSecEnable(false);
         m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
       }
@@ -737,7 +788,7 @@ void CDaikinCtrl::UpdateSecondaryEnable()
 
     case STATE_SEC_OFF_LOCKOUT_WAIT:
     {
-      // May only turn off when either compressor is off (due to eg. overshoot or defrost) or our compressor on duration is long enough
+      // May only turn off when either compressor is off (due to eg. overshoot or gas heating) or our compressor on duration is long enough
       if (m_bCtrlZoneSecEnableOn)
       {
         // Switched on again before we switched off: Keep secondary zone on

@@ -56,7 +56,8 @@ class CDaikinCtrl
       STATE_COMP_WAIT,
       STATE_SEC_OFF_WAIT,
       STATE_SEC_OFF_LOCKOUT_WAIT,
-      STATE_SEC_ON_LOCKOUT_WAIT
+      STATE_SEC_ON_LOCKOUT_WAIT,
+      STATE_SEC_OFF_START_WAIT
     };
 
     CDaikinCtrl(CNetwork& network); // Ctor
@@ -102,6 +103,7 @@ class CDaikinCtrl
     void SetShortCycleRecoveryTime(const uint16_t iTime);
     void SetZoneSecMinOffTime(const uint16_t iTime);
     void SetZoneSecMinOnTime(const uint16_t iTime);
+    void SetZoneSecCompStartTime(const uint16_t iTime);
 
     void SetP1P2AlthermaOn(const bool bVal) { m_bP1P2AlthermaOn = bVal; };
     void SetP1P2PrimaryZoneRoomTemp(const float fVal) { m_fP1P2PrimaryZoneRoomTemp = fVal; };
@@ -185,6 +187,7 @@ class CDaikinCtrl
     uint16_t GetShortCycleRecoveryTime() const { return m_iShortCycleRecoveryTime; };
     uint16_t GetZoneSecMinOffTime() const { return m_iZoneSecMinOffTime; };
     uint16_t GetZoneSecMinOnTime() const { return m_iZoneSecMinOnTime; };
+    uint16_t GetZoneSecCompStartTime() const { return m_iZoneSecCompStartTime; };
 
   private:
     void MqttPublishDiscovery();
@@ -228,12 +231,14 @@ class CDaikinCtrl
     uint16_t m_iShortCycleRecoveryTime = SHORT_CYCLE_RECOVERY_TIME_DEFAULT; // Minutes
     uint16_t m_iZoneSecMinOffTime = ZONE_SEC_MIN_OFF_TIME_DEFAULT; // Minutes
     uint16_t m_iZoneSecMinOnTime = ZONE_SEC_MIN_ON_TIME_DEFAULT; // Minutes
+    uint16_t m_iZoneSecCompStartTime = ZONE_SEC_COMP_START_TIME_DEFAULT; // Minutes
 
     bool m_bPublishSettings = true;
 
     bool m_bZoneSecEnable = false;
     bool m_bPublishZoneSecEnable = true;
     elapsedMillis m_DaikinSecOffTimer = 0;
+    elapsedMillis m_DaikinSecOnTimer = 0;
     elapsedMillis m_CompOffTimer = 0;
     elapsedMillis m_CompOnTimer = 0;
 

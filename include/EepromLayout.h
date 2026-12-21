@@ -9,7 +9,7 @@
 // EEPROM byte sizes
 #define EEPROM_MAX_SIZE         512
 #define CHECKSUM_SIZE           2
-#define RESERVED_SIZE           96
+#define RESERVED_SIZE           94
 #define WIFI_SSID_MAX_SIZE      32
 #define WIFI_PASSWORD_MAX_SIZE  64
 #define HOST_NAME_MAX_SIZE      32
@@ -31,6 +31,7 @@
 #define SC_RECOVERY_SIZE        2
 #define ZONE_SEC_MIN_OFF_SIZE   2
 #define ZONE_SEC_MIN_ON_SIZE    2
+#define ZONE_SEC_COMP_START_SIZE 2
 
 // EEPROM locations
 #define EEPROM_CHECKSUM       0                                                   // 0
@@ -59,7 +60,8 @@
 #define EEPROM_SC_RECOVERY    (EEPROM_SC_LARGE_COUNT + SC_LARGE_COUNT_SIZE)       // 298
 #define EEPROM_ZONE_SEC_MIN_OFF (EEPROM_SC_RECOVERY + SC_RECOVERY_SIZE)           // 300
 #define EEPROM_ZONE_SEC_MIN_ON (EEPROM_ZONE_SEC_MIN_OFF + ZONE_SEC_MIN_OFF_SIZE)   // 302
-#define EEPROM_RESERVED       (EEPROM_ZONE_SEC_MIN_ON + ZONE_SEC_MIN_ON_SIZE)     // 304
+#define EEPROM_ZONE_SEC_COMP_START (EEPROM_ZONE_SEC_MIN_ON + ZONE_SEC_MIN_ON_SIZE) // 304
+#define EEPROM_RESERVED       (EEPROM_ZONE_SEC_COMP_START + ZONE_SEC_COMP_START_SIZE) // 306
 #define EEPROM_END            (EEPROM_RESERVED + RESERVED_SIZE)                   // 400
 
 static_assert(EEPROM_END <= EEPROM_MAX_SIZE, "EEPROM layout exceeds EEPROM_MAX_SIZE");

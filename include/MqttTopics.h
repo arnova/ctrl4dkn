@@ -57,6 +57,7 @@
 #define MQTT_SC_RECOVERY_TIME                   "short_cycle_recovery_time"
 #define MQTT_ZONE_SEC_MIN_OFF_TIME              "zone_secondary_min_off_time"
 #define MQTT_ZONE_SEC_MIN_ON_TIME               "zone_secondary_min_on_time"
+#define MQTT_ZONE_SEC_COMP_START_TIME           "zone_secondary_compressor_start_time"
 
 // Home Assistant birth/last will topic (HA publishes "online" here after it (re)started)
 #define MQTT_HA_STATUS_TOPIC                    "homeassistant/status"

@@ -50,6 +50,7 @@ const char EX_HELP_STR_P[] PROGMEM = "\r\n"
                                   "screcovery [m]         : Set short cycle recovery time to [m] minutes (" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MIN) "-" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MAX) ")\r\n"
                                   "secminoff [m]          : Set secondary zone min. compressor/relay off time (before switching on) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MAX) ")\r\n"
                                   "secminon [m]           : Set secondary zone min. compressor on time (before switching off) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MAX) ")\r\n"
+                                  "secstart [m]           : Set secondary zone max. compressor start time (after the Daikin secondary relay switched on) to [m] minutes (" STRINGIZE(ZONE_SEC_COMP_START_TIME_MIN) "-" STRINGIZE(ZONE_SEC_COMP_START_TIME_MAX) ")\r\n"
                                   ;
 
 // Show copyright + firmware version
@@ -320,6 +321,7 @@ result_code_t CCtrl4DknCommandHandler::CmdInfo(const char *strArgs)
 
   PrintItemValue("zone_sec_min_off", m_daikinCtrl.GetZoneSecMinOffTime(), "m");
   PrintItemValue(" zone_sec_min_on", m_daikinCtrl.GetZoneSecMinOnTime(), "m");
+  PrintItemValue(" zone_sec_comp_start", m_daikinCtrl.GetZoneSecCompStartTime(), "m");
 
   CTerminal::println("");
   CTerminal::println("");
@@ -730,6 +732,21 @@ result_code_t CCtrl4DknCommandHandler::CmdZoneSecMinOnTime(const char *strArgs)
 }
 
 
+result_code_t CCtrl4DknCommandHandler::CmdZoneSecCompStartTime(const char *strArgs)
+{
+  int32_t iVal;
+  const result_code_t result = GetIntArg(strArgs, &iVal, ZONE_SEC_COMP_START_TIME_MIN, ZONE_SEC_COMP_START_TIME_MAX);
+  if (result.code != ERR_CODE_OK)
+  {
+    return result;
+  }
+
+  m_daikinCtrl.SetZoneSecCompStartTime(iVal);
+
+  return pack_result_code(ERR_CODE_OK);
+}
+
+
 // Process provided string command
 result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
 {
@@ -890,6 +907,10 @@ result_code_t CCtrl4DknCommandHandler::ProcessCommand(char *strCommand)
   else if (STRIEQUALS(strCommand, "secminon"))
   {
     result = CmdZoneSecMinOnTime(strArgs);
+  }
+  else if (STRIEQUALS(strCommand, "secstart"))
+  {
+    result = CmdZoneSecCompStartTime(strArgs);
   }
 
   return result;

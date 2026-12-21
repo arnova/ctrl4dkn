@@ -53,6 +53,10 @@
 #define ZONE_SEC_MIN_ON_TIME_MIN                    5 // Minutes
 #define ZONE_SEC_MIN_ON_TIME_MAX                  240 // Minutes
 
+#define ZONE_SEC_COMP_START_TIME_DEFAULT            5 // Minutes: Max. time the compressor may take to start after the Daikin secondary relay switched on
+#define ZONE_SEC_COMP_START_TIME_MIN                1 // Minutes
+#define ZONE_SEC_COMP_START_TIME_MAX               60 // Minutes
+
 // Network watchdog timer settings
 #define NETWORK_WATCHDOG_TIMEOUT_DEFAULT        900   // Seconds = 15 minutes
 #define NETWORK_WATCHDOG_TIMEOUT_MIN            60    // Seconds = 1 minute (0 = disabled)
