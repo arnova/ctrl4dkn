@@ -49,7 +49,7 @@ const char EX_HELP_STR_P[] PROGMEM = "\r\n"
                                   "sclargecount [n]       : Set short cycles allowed during large window to [n] (" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MIN) "-" STRINGIZE(SHORT_CYCLE_LARGE_WINDOW_COUNT_MAX) ")\r\n"
                                   "screcovery [m]         : Set short cycle recovery time to [m] minutes (" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MIN) "-" STRINGIZE(SHORT_CYCLE_RECOVERY_TIME_MAX) ")\r\n"
                                   "secminoff [m]          : Set secondary zone min. compressor/relay off time (before switching on) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_OFF_TIME_MAX) ")\r\n"
-                                  "secminon [m]           : Set secondary zone min. compressor on time (before switching off) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MAX) ")\r\n"
+                                  "secminon [m]           : Set secondary zone min. secondary relay and compressor on time (before switching off) to [m] minutes (" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MIN) "-" STRINGIZE(ZONE_SEC_MIN_ON_TIME_MAX) ")\r\n"
                                   "secstart [m]           : Set secondary zone max. compressor start time (after the Daikin secondary relay switched on) to [m] minutes (" STRINGIZE(ZONE_SEC_COMP_START_TIME_MIN) "-" STRINGIZE(ZONE_SEC_COMP_START_TIME_MAX) ")\r\n"
                                   ;
 

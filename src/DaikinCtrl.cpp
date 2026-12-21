@@ -725,7 +725,6 @@ void CDaikinCtrl::UpdateSecondaryEnable()
       if (m_bCtrlZoneSecEnableOn)
       {
         SetZoneSecEnable(true);
-        m_CompOnTimer = 0; // Start counting for secondary compressor on
         m_iSecState = STATE_COMP_WAIT;
       }
     }
@@ -788,13 +787,19 @@ void CDaikinCtrl::UpdateSecondaryEnable()
 
     case STATE_SEC_OFF_LOCKOUT_WAIT:
     {
-      // May only turn off when either compressor is off (due to eg. overshoot or gas heating) or our compressor on duration is long enough
+      // May only turn off when either:
+      // - the compressor is off (due to eg. overshoot or gas heating), or
+      // - the Daikin secondary relay is off (eg. primary zone heating), so switching off doesn't cause a zone switch, or
+      // - both the Daikin secondary relay and the compressor have been on long enough
+      //   (switching back to primary always stops the compressor due to leaving water overshoot)
+      const uint32_t iMinOnTimeMs = (uint32_t) m_iZoneSecMinOnTime * 60000UL;
       if (m_bCtrlZoneSecEnableOn)
       {
         // Switched on again before we switched off: Keep secondary zone on
         m_iSecState = STATE_SEC_OFF_WAIT;
       }
-      else if (!m_bP1P2CompressorOn || m_CompOnTimer > (uint32_t) m_iZoneSecMinOnTime * 60000UL)
+      else if (!m_bP1P2CompressorOn || !m_bDaikinZoneSecondaryEnable ||
+               (m_DaikinSecOnTimer > iMinOnTimeMs && m_CompOnTimer > iMinOnTimeMs))
       {
         SetZoneSecEnable(false);
         m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
