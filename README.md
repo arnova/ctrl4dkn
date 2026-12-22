@@ -1,42 +1,44 @@
-# Ctrl4Dkn
+# Open-source ESP32 Daikin Floor Heating Controller (Ctrl4Dkn)
 
-Floor heating (/cooling) controller for Daikin (hybrid) heat pump systems, running on an ESP32.
+> ⚠️ **WARNING: USE AT YOUR OWN RISK**
+>
+> This project is provided "as-is" and is to be used entirely at your own risk! The controller switches valves of your floor heating system and inputs of your Daikin heat pump. A wiring or configuration error may damage your floor heating, your heat pump or your house (eg. through overheating or water damage). Only build, install and service it if you understand what you are doing.
+>
+> - The relays may switch mains-powered (110/230 V) valve actuators, which involves voltages that may be lethal. Only wire those if you are qualified to work on mains equipment, and always disconnect the mains before working on the wiring. Low-voltage (eg. 24 V) actuators need their own suitable (safety) transformer.
+> - The Daikin zone and preferential kWh rate inputs (X2M, X5M) are low-voltage, potential-free contact inputs. Never connect any (mains or actuator) voltage to them, and keep their wiring separated from mains wiring on the relay board.
+> - The software floor protection (`lwtmax`) is not a substitute for a hardware over-temperature protection (eg. a clixon or safety thermostat on the floor heating supply that switches off the floor heating pump). Always keep or install one!
+> - Changing the Daikin's wiring or installer settings may void its warranty and, depending on your country, may need to be performed by a qualified installer.
 
-Ctrl4Dkn sits between a Daikin Altherma (hybrid) heat pump and a floor heating system. It switches the
-floor heating zone valve, up to four room valves and the Daikin primary/secondary zone heating/cooling
-on/off inputs. It protects the floor heating against too high leaving water temperatures, and the
-compressor against short cycling and frequent zone switching.
+This project is a firmware solution to control a floor heating (/cooling) system together with a Daikin Altherma (hybrid) heat pump. Ctrl4Dkn sits between the heat pump and the floor heating system: it switches the floor heating zone valve, up to four room valves and the Daikin primary/secondary zone heating/cooling on/off inputs. It protects the floor heating against too high leaving water temperatures, and the compressor against short cycling and frequent zone switching.
 
-The Daikin state (heating/cooling on, compressor, circulation pump, defrost, room and leaving water
-temperatures, ...) is read from a [P1P2MQTT](https://github.com/Arnold-n/P1P2Serial) bridge through MQTT.
-Ctrl4Dkn itself is controlled through MQTT as well, with Home Assistant auto-discovery, and can be
-configured through a serial or network (telnet-like) terminal.
+The Daikin state (heating/cooling on, compressor, circulation pump, defrost, room and leaving water temperatures, ...) is read from a [P1P2MQTT](https://github.com/Arnold-n/P1P2Serial) bridge through **MQTT**. Ctrl4Dkn itself is controlled through MQTT as well, targeted to be used with **Home Assistant** (auto-discovery). The firmware was designed for a **LilyGO T-Relay-8 ESP32** board, but may also work on eg. other ESP32 boards with relays, with some adjustments: you may need to modify platformio.ini and the GPIO definitions in [include/system.h](include/system.h) for your specific board.
 
-## Contents
+## Features
 
-- [Requirements](#requirements)
-- [Hardware](#hardware)
-- [Build-time configuration](#build-time-configuration)
-- [Building and flashing](#building-and-flashing)
-- [First-time setup](#first-time-setup)
-- [Terminal commands](#terminal-commands)
-- [MQTT and Home Assistant](#mqtt-and-home-assistant)
-- [How the control works](#how-the-control-works)
-- [License](#license)
+- Home Assistant (MQTT) support with auto-discovery
+- Primary zone (floor heating) valve, up to four room valves and the Daikin primary/secondary zone heating/cooling on/off inputs
+- Rooms and zones controlled through MQTT (eg. a Home Assistant thermostat or automation) and/or optional wired thermostat contacts
+- Floor protection: all floor heating valves are closed when the leaving water temperature is too high (configurable `lwtmax`), or when an optional hardware max. temperature input triggers
+- Primary zone priority, with a valve close delay before switching to the secondary zone and a leaving water cool down delay before opening the primary zone valve again
+- Optional low temperature (floor heating safe) secondary zone
+- Short cycle prevention: a zone is temporarily disabled when compressor short cycling is detected
+- Secondary zone switching with compressor protection (min. compressor on/off times)
+- Heating and cooling support
+- Network watchdog: when no P1P2MQTT data has been received for a while (eg. when the network fails), the Daikin zone inputs are switched off instead of controlling the Daikin on stale data. This behaviour can be configured with the `netwdt` and `netwdr` commands
+- Configuration via USB serial connection or network terminal connection (port 8000), settings stored in EEPROM
+- OTA updates (via PlatformIO)
 
 ## Requirements
 
-- An ESP32 board (`esp32dev`) with a relay board (see [Hardware](#hardware)).
-- A Daikin Altherma (hybrid) heat pump with a P1P2MQTT bridge (firmware v0.9.45 or newer; for older
-  bridges see [Build-time configuration](#build-time-configuration)).
+- A LilyGO T-Relay-8 ESP32 board (or another ESP32 board with relays, see [Hardware Assembly Hints](#hardware-assembly-hints)).
+- A Daikin Altherma (hybrid) heat pump with a P1P2MQTT bridge (firmware v0.9.45 or newer; for older bridges see [Build-time configuration](#build-time-configuration)).
 - An MQTT broker (eg. Mosquitto), reachable by both the P1P2MQTT bridge and Ctrl4Dkn.
 - Optional: Home Assistant with the MQTT integration.
 - [PlatformIO](https://platformio.org/) (CLI or the VS Code extension) to build and flash the firmware.
 
-## Hardware
+## Hardware Assembly Hints
 
-The pin assignment is set in [include/system.h](include/system.h). The defaults are for an ESP32 with a
-relay board (relays K1-K8):
+The pin assignment is set in [include/system.h](include/system.h). The defaults are for the LilyGO T-Relay-8 ESP32 board (relays K1-K8):
 
 | Relay | GPIO | Function | Default |
 |-------|------|----------|---------|
@@ -49,11 +51,6 @@ relay board (relays K1-K8):
 | K7 | 18 | Daikin secondary zone heating/cooling on/off input (X2M 1a+4) | enabled |
 | K8 | 5 | Daikin primary zone heating/cooling on/off input (X2M 1+4), only when the Daikin is configured to use it instead of its wall unit (see below) | enabled |
 
-Wired thermostats are optional. Rooms and the secondary zone can be controlled entirely through MQTT, eg.
-by a Home Assistant thermostat or automation that sets `room_N_enable` / `zone_secondary_enable` (see
-[Controls](#controls)). When both are used, a valve or zone opens when either one requests heat. Room valves
-are optional too: comment out the relays of rooms you don't use.
-
 Optional inputs (all active low, with internal pull-up, disabled by default):
 
 | GPIO | Function |
@@ -62,26 +59,12 @@ Optional inputs (all active low, with internal pull-up, disabled by default):
 | 23, 26, 27, 34 | Room 1-4 enable (thermostat contacts) |
 | 14 | Hardware max. temperature sensor (eg. a clixon on the floor heating supply) |
 
-The onboard status LED (GPIO 25) blinks (1 s on / 1 s off) when WiFi and MQTT are connected, and is on
-steadily when either is not.
-
-**Valve polarity**: each valve has a `..._VALVE_POLARITY` setting: `1` for a normally closed valve, `0` for
-a normally open valve. The firmware takes this into account when switching the relay. When idle (Daikin
-not active or controller disabled) all valve relays are de-energized, so the valves are in their
-normal (unpowered) position.
-
-**Daikin configuration** (see the installer manual of your Daikin unit):
-
-- **Primary zone**: by default the Daikin's own wall unit controls the primary zone. When the Daikin is
-  configured to use the primary zone heating/cooling on/off input (X2M 1+4) instead, Ctrl4Dkn switches
-  primary zone heating/cooling on and off through K8. Otherwise X2M 1+4 isn't used and K8 can be left
-  unconnected.
-- **Secondary zone** (if used): Ctrl4Dkn switches secondary zone heating/cooling on and off through K7 on the
-  secondary zone on/off input (X2M 1a+4). Using a secondary zone requires changing a setting on the Daikin
-  (enabling the second zone in its installer settings). Otherwise the Daikin ignores X2M 1a+4 and the
-  secondary zone never heats or cools. There's no wall unit option for the secondary zone. The secondary
-  zone normally uses a higher water temperature (eg. for radiators); if it uses a low (floor heating safe)
-  temperature range instead, enable `lowtempsec` (see below).
+1. **Valve actuators** (eg. thermal actuators) can be mains-powered (110 V or 230 V) or low-voltage (eg. 24 V), depending on what you use. The relays only switch the actuator supply; make sure the relay board is rated for it, and keep mains and low-voltage wiring separated.
+2. **Valve polarity**: each valve has a `..._VALVE_POLARITY` setting: `1` for a normally closed valve, `0` for a normally open valve. The firmware takes this into account when switching the relay. When idle (Daikin not active or controller disabled) all valve relays are de-energized, so the valves are in their normal (unpowered) position.
+3. **Wired thermostats are optional.** Rooms and the secondary zone can be controlled entirely through MQTT, eg. by a Home Assistant thermostat or automation that sets `room_N_enable` / `zone_secondary_enable` (see [Controls](#controls)). When both are used, a valve or zone opens when either one requests heat. Room valves are optional too: comment out the relays of rooms you don't use.
+4. **Primary zone (Daikin configuration)**: by default the Daikin's own wall unit controls the primary zone. When the Daikin is configured to use the primary zone heating/cooling on/off input (X2M 1+4) instead, Ctrl4Dkn switches primary zone heating/cooling on and off through K8. Otherwise X2M 1+4 isn't used and K8 can be left unconnected. See the installer manual of your Daikin unit.
+5. **Secondary zone (Daikin configuration)**, if used: Ctrl4Dkn switches secondary zone heating/cooling on and off through K7 on the secondary zone on/off input (X2M 1a+4). Using a secondary zone requires changing a setting on the Daikin (enabling the second zone in its installer settings). Otherwise the Daikin ignores X2M 1a+4 and the secondary zone never heats or cools. There's no wall unit option for the secondary zone. The secondary zone normally uses a higher water temperature (eg. for radiators); if it uses a low (floor heating safe) temperature range instead, enable `lowtempsec` (see [Control](#control)).
+6. The onboard status LED (GPIO 25) blinks (1 s on / 1 s off) when WiFi and MQTT are connected, and is on steadily when either is not.
 
 ## Build-time configuration
 
@@ -90,7 +73,7 @@ options:
 
 [include/system.h](include/system.h):
 
-- GPIO pins and valve polarity (see [Hardware](#hardware)). Comment out a relay or input that isn't used.
+- GPIO pins and valve polarity (see [Hardware Assembly Hints](#hardware-assembly-hints)). Comment out a relay or input that isn't used.
 - `TERMINAL_PASSWORD`: uncomment to require a password on the network terminal (the serial terminal never
   asks for one).
 - `SOCKET_SERVER_PORT`: network terminal port (default 8000). Comment out to disable the network terminal.
@@ -103,56 +86,28 @@ options:
 - `MQTT_P1P2_HOST_ID`: the P1P2MQTT bridge ID in its topics (default `P1P2MQTT/bridge0`). Change it if your
   bridge publishes under a different ID.
 
-## Building and flashing
+## First Time Use
 
-The first time, flash the ESP32 over USB:
+1. Flash the ESP32 firmware using PlatformIO. The initial flash needs to be performed using the USB serial connection, with the `usb-esp32` PlatformIO-environment: `pio run -e usb-esp32 -t upload`. You may need to customize `platform` and `board` in your `platformio.ini` for your specific ESP32 board first.
+2. After the initial flash, future firmware updates can be done over-the-air (OTA) with the `ota-esp32` PlatformIO-environment: `pio run -e ota-esp32 -t upload`. Note that you *may* need to substitute the controller's IP address (or new hostname) for `ctrl4dkn.local` in `upload_port` of the `ota-esp32` environment in case mDNS is not available in your network (or it's failing somehow), or when you changed the hostname.
+3. Connect to the microcontroller's terminal interface, either via the USB connection (115200 baud, eg. `pio device monitor`) or a socket connection to the device's IP at port 8000 (eg. `nc ctrl4dkn.local 8000`), using a terminal program (eg. PuTTY). The network terminal is plain-text and also gives access to the stored WiFi and MQTT credentials, so only use it on a network you trust (or set `TERMINAL_PASSWORD`, see [Build-time configuration](#build-time-configuration)).
+4. In the command terminal, `help` (+ `Enter`) will show all available commands with their descriptions. Initially, these operations must be performed:
+   - Reset all controller settings to default with the `factoryreset`-command.
+   - Set your WiFi network SSID with the `ssid`-command, providing the name of your network as an argument.
+   - Set your WiFi network password with the `pass`-command, providing your network's security password as an argument.
+   - Use DHCP with `ipaddr dhcp`, or set a static IP address with eg. `ipaddr 192.168.1.50` and `netmask 255.255.255.0`.
+   - Set your MQTT server IP with the `serverip`-command, providing the server IP as an argument.
+   - Set your MQTT server username with the `mqttuser`-command. You may provide a zero-length value when your server requires no username.
+   - Set your MQTT server password with the `mqttpass`-command. You may provide a zero-length value when your server requires no password.
+   - Apply the network settings with the `restartnet`-command.
+5. Check the result with `info` (settings) and `status` (connection and controller state).
 
-```sh
-pio run -e usb-esp32 -t upload
-```
-
-Once the controller is on the network, later updates can be done over the air (OTA):
-
-```sh
-pio run -e ota-esp32 -t upload
-```
-
-The OTA environment uploads to `ctrl4dkn.local`. If mDNS doesn't work in your network, or you changed the
-hostname, set `upload_port` in [platformio.ini](platformio.ini) to the controller's IP address (or new
-hostname).
-
-To open the serial terminal:
-
-```sh
-pio device monitor
-```
-
-## First-time setup
-
-Connect to the serial terminal (115200 baud) and configure the network and MQTT broker:
-
-```
-ssid MyWifi
-pass MyWifiPassword
-ipaddr dhcp
-serverip 192.168.1.10
-mqttuser ctrl4dkn
-mqttpass MyMqttPassword
-restartnet
-```
-
-For a static IP address, use eg. `ipaddr 192.168.1.50` and `netmask 255.255.255.0` instead of
-`ipaddr dhcp`. To change the hostname (also used as MQTT client ID, topic prefix and OTA/mDNS name), use
-`hostname <name>` and `reboot`.
-
-Check the result with `info` (settings) and `status` (connection and controller state). Once connected,
-the terminal is also available over the network on TCP port 8000, eg.:
-
-```sh
-nc ctrl4dkn.local 8000
-```
-
-All settings are stored in EEPROM and kept over reboots and firmware updates.
+> **Notes**
+>
+> - Only change other (expert) settings when you understand what they do!
+> - To change the hostname (also used as MQTT client ID, topic prefix and OTA/mDNS name), use `hostname <name>` and `reboot`.
+> - All settings are stored in EEPROM and kept over reboots and firmware updates.
+> - Check the [Daikin configuration](#hardware-assembly-hints) (primary/secondary zone inputs) before putting the controller into use.
 
 ## Terminal commands
 
