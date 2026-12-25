@@ -686,6 +686,16 @@ void CDaikinCtrl::SetZoneSecEnable(const bool bVal)
 }
 
 
+// Secondary zone may be switched off: compressor off, Daikin secondary relay off, or both on for the min. on time
+// (switching back to primary always stops the compressor due to leaving water overshoot)
+bool CDaikinCtrl::IsZoneSecOffAllowed() const
+{
+  const uint32_t iMinOnTimeMs = (uint32_t) m_iZoneSecMinOnTime * 60000UL;
+  return !m_bP1P2CompressorOn || !m_bDaikinZoneSecondaryEnable ||
+         (m_DaikinSecOnTimer > iMinOnTimeMs && m_CompOnTimer > iMinOnTimeMs);
+}
+
+
 void CDaikinCtrl::UpdateSecondaryEnable()
 {
   // NOTE: For the compressor on/off timers, an active defrost also counts as compressor on
@@ -792,14 +802,12 @@ void CDaikinCtrl::UpdateSecondaryEnable()
       // - the Daikin secondary relay is off (eg. primary zone heating), so switching off doesn't cause a zone switch, or
       // - both the Daikin secondary relay and the compressor have been on long enough
       //   (switching back to primary always stops the compressor due to leaving water overshoot)
-      const uint32_t iMinOnTimeMs = (uint32_t) m_iZoneSecMinOnTime * 60000UL;
       if (m_bCtrlZoneSecEnableOn)
       {
         // Switched on again before we switched off: Keep secondary zone on
         m_iSecState = STATE_SEC_OFF_WAIT;
       }
-      else if (!m_bP1P2CompressorOn || !m_bDaikinZoneSecondaryEnable ||
-               (m_DaikinSecOnTimer > iMinOnTimeMs && m_CompOnTimer > iMinOnTimeMs))
+      else if (IsZoneSecOffAllowed())
       {
         SetZoneSecEnable(false);
         m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
@@ -818,6 +826,9 @@ void CDaikinCtrl::UpdateSecondaryEnable()
     }
     break;
   }
+
+  // Force switched off while secondary enable is on (or hold) and allowed: Keep the force effect until the min. on time etc. allow switching off
+  m_bZoneSecForce = m_bCtrlZoneSecForce || (m_bZoneSecForce && m_bZoneSecEnable && !m_bCtrlZoneSecEnableOff && !IsZoneSecOffAllowed());
 }
 
 
@@ -906,7 +917,7 @@ void CDaikinCtrl::Update()
 
   if (m_bP1P2CoolingOn)
   {
-    m_bPrimaryZoneValveClose = m_bCtrlZoneSecForce || m_bCtrlValvePriCloseForce;// && bSecondaryZoneEnable;
+    m_bPrimaryZoneValveClose = m_bZoneSecForce || m_bCtrlValvePriCloseForce;// && bSecondaryZoneEnable;
     m_bDaikinPrimaryZoneOn = bPrimaryZoneEnable && !m_bPrimaryZoneValveClose;
     m_bDaikinSecondaryZoneOn = !m_bDaikinPrimaryZoneOn && bSecondaryZoneEnable;
     m_iState = STATE_IDLE;
@@ -935,15 +946,15 @@ void CDaikinCtrl::Update()
       // NOTE: Need to enable secondary zone as soon as the primary zone is at set-point (not + half hysteresis!).
       //       This is due to (possible) modulation else it may take forever before we switch over.
       //       Furthermore we don't want wp shutting on-off-on when switching over from primary to secondary.
-      if (!bPrimaryZoneEnable || m_bCtrlZoneSecForce || m_bCtrlValvePriCloseForce)
+      if (!bPrimaryZoneEnable || m_bZoneSecForce || m_bCtrlValvePriCloseForce)
       {
         // Check if secondary zone requires heating
-        if ((bSecondaryZoneEnable || m_bCtrlZoneSecForce || m_bCtrlValvePriCloseForce) && !m_bCtrlDaikinDisable)
+        if ((bSecondaryZoneEnable || m_bZoneSecForce || m_bCtrlValvePriCloseForce) && !m_bCtrlDaikinDisable)
         {
           if (m_bLowTemperatureSecondaryZone)
           {
             // Enable (disable secondary zone on Daikin, if requested but primary zone doesn't require heating
-            m_bDaikinSecondaryZoneOn = ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bCtrlZoneSecForce);
+            m_bDaikinSecondaryZoneOn = ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bZoneSecForce);
 
             if (!m_bPrimaryZoneValveClose)
             {
@@ -980,10 +991,10 @@ void CDaikinCtrl::Update()
             m_bPrimaryZoneValveClose = true;
 
             // Check if Daikin secondary will be enabled below, if so wait till primary valve is closed
-            if ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bCtrlZoneSecForce)
+            if ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bZoneSecForce)
               m_iState = STATE_PRIMARY_VALVE_DELAY;
           }
-          else if ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bCtrlZoneSecForce)
+          else if ((!bPrimaryZoneEnable && bSecondaryZoneEnable) || m_bZoneSecForce)
           {
             m_bDaikinSecondaryZoneOn = true;
 

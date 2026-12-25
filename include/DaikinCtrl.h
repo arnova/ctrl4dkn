@@ -197,6 +197,7 @@ class CDaikinCtrl
     void ApplyShortCycleConfig();
 
     void CheckNetworkWatchDog();
+    bool IsZoneSecOffAllowed() const;
     void UpdateSecondaryEnable();
     void SetZoneSecEnable(const bool bVal);
     void Update();
@@ -271,6 +272,7 @@ class CDaikinCtrl
 
     bool m_bCtrlZoneSecForce = CTRL_SWITCH_DEFAULT;
     bool m_bPublishCtrlZoneSecForce = true;
+    bool m_bZoneSecForce = false; // Effective force: Stays on after switching force off (while secondary enable is on/hold) until switching off is allowed
 
     bool m_bCtrlValvePriCloseForce = CTRL_SWITCH_DEFAULT;
     bool m_bPublishCtrlValvePriCloseForce = true;

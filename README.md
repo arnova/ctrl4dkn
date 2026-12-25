@@ -283,6 +283,10 @@ protects the compressor against frequent zone switching:
   controller waits up to `secstart` minutes for the compressor: if it starts, `secminon` applies,
   otherwise the zone is switched off.
 - `hold` keeps the current request. The `zone_secondary_allowed` sensor shows the result.
+- `zone_secondary_force` switches on right away. When switched off while `zone_secondary_enable` is `on`
+  (or `hold`) and allowed, the force stays in effect until switching off is allowed (same rules as above),
+  so the primary zone can't take over before `secminon`. With `zone_secondary_enable` `off`, switching
+  force off takes effect right away.
 
 ### Network watchdog
 
