@@ -52,12 +52,19 @@ class CDaikinCtrl
       STATE_PRIMARY_VALVE_DELAY,
       STATE_DAIKIN_ZONE_SWITCH_DELAY,
       STATE_LWT_COOL_DOWN_DELAY,
-      STATE_DELAY_WAIT,
-      STATE_COMP_WAIT,
-      STATE_SEC_OFF_WAIT,
-      STATE_SEC_OFF_LOCKOUT_WAIT,
-      STATE_SEC_ON_LOCKOUT_WAIT,
-      STATE_SEC_OFF_START_WAIT
+      STATE_DELAY_WAIT
+    };
+
+    // Secondary zone statemachine states
+    enum sec_sm_state_e
+    {
+      SEC_STATE_IDLE,
+      SEC_STATE_WAIT_STATE,
+      SEC_STATE_COMP_WAIT,
+      SEC_STATE_OFF_WAIT,
+      SEC_STATE_OFF_LOCKOUT_WAIT,
+      SEC_STATE_ON_LOCKOUT_WAIT,
+      SEC_STATE_OFF_START_WAIT
     };
 
     CDaikinCtrl(CNetwork& network); // Ctor
@@ -345,6 +352,6 @@ class CDaikinCtrl
     CShortCycle m_shortCycleSecondary{CONTROL_LOOP_TIME_MS};
 
     sm_state_e m_iState = STATE_WAIT_STATE;
-    sm_state_e m_iSecState = STATE_WAIT_STATE;
+    sec_sm_state_e m_iSecState = SEC_STATE_WAIT_STATE;
 };
 #endif // DAIKIN_CTRL_H

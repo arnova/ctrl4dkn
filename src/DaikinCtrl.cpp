@@ -68,7 +68,7 @@ void CDaikinCtrl::Reset()
   m_roomTempRollingAverager.Reset();
 
   // Restart the secondary zone switching state machine (disables the secondary zone first)
-  m_iSecState = STATE_IDLE;
+  m_iSecState = SEC_STATE_IDLE;
 
   LoadSettings();
 }
@@ -722,80 +722,80 @@ void CDaikinCtrl::UpdateSecondaryEnable()
 
   switch (m_iSecState)
   {
-    case STATE_IDLE:
+    case SEC_STATE_IDLE:
     {
       SetZoneSecEnable(false);
-      m_iSecState = STATE_WAIT_STATE;
+      m_iSecState = SEC_STATE_WAIT_STATE;
     }
     break;
 
     // Wait for mqtt secondary zone enable on = true
-    case STATE_WAIT_STATE:
+    case SEC_STATE_WAIT_STATE:
     {
       if (m_bCtrlZoneSecEnableOn)
       {
         SetZoneSecEnable(true);
-        m_iSecState = STATE_COMP_WAIT;
+        m_iSecState = SEC_STATE_COMP_WAIT;
       }
     }
     break;
 
     // Wait for compressor to turn on
-    case STATE_COMP_WAIT:
+    case SEC_STATE_COMP_WAIT:
     {
       if (m_bP1P2CompressorOn)
       {
-        m_iSecState = STATE_SEC_OFF_WAIT;
+        m_iSecState = SEC_STATE_OFF_WAIT;
       }
       else if (m_bCtrlZoneSecEnableOff)
       {
         if (m_bDaikinZoneSecondaryEnable)
         {
           // Daikin secondary relay is on, so the compressor may be about to start: Give it the start time first
-          m_iSecState = STATE_SEC_OFF_START_WAIT;
+          m_iSecState = SEC_STATE_OFF_START_WAIT;
         }
         else
         {
           // No pending Daikin request: Switch off right away, but still apply the min. off time (the compressor may have run briefly)
           SetZoneSecEnable(false);
-          m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+          m_iSecState = SEC_STATE_ON_LOCKOUT_WAIT;
         }
       }
     }
     break;
 
-    case STATE_SEC_OFF_START_WAIT:
+    case SEC_STATE_OFF_START_WAIT:
     {
       // Switched off while the Daikin secondary relay is on but the compressor hasn't started yet
       if (m_bCtrlZoneSecEnableOn)
       {
         // Switched on again: Back to waiting for the compressor
-        m_iSecState = STATE_COMP_WAIT;
+        m_iSecState = SEC_STATE_COMP_WAIT;
       }
       else if (bCompressorOn)
       {
         // Compressor started after all: Apply the min. on time before switching off
-        m_iSecState = STATE_SEC_OFF_LOCKOUT_WAIT;
+        m_iSecState = SEC_STATE_OFF_LOCKOUT_WAIT;
       }
       else if (!m_bDaikinZoneSecondaryEnable || m_DaikinSecOnTimer > (uint32_t) m_iZoneSecCompStartTime * 60000UL)
       {
         // Relay off (eg. primary zone took over) or compressor didn't start within the start time: Switch off
         SetZoneSecEnable(false);
-        m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+        m_iSecState = SEC_STATE_ON_LOCKOUT_WAIT;
       }
     }
     break;
 
-    case STATE_SEC_OFF_WAIT:
+    case SEC_STATE_OFF_WAIT:
     {
       if (m_bCtrlZoneSecEnableOff)
       {
-        m_iSecState = STATE_SEC_OFF_LOCKOUT_WAIT;
+        m_iSecState = SEC_STATE_OFF_LOCKOUT_WAIT;
       }
     }
     break;
 
-    case STATE_SEC_OFF_LOCKOUT_WAIT:
+    case SEC_STATE_OFF_LOCKOUT_WAIT:
     {
       // May only turn off when either:
       // - the compressor is off (due to eg. overshoot or gas heating), or
@@ -805,23 +805,23 @@ void CDaikinCtrl::UpdateSecondaryEnable()
       if (m_bCtrlZoneSecEnableOn)
       {
         // Switched on again before we switched off: Keep secondary zone on
-        m_iSecState = STATE_SEC_OFF_WAIT;
+        m_iSecState = SEC_STATE_OFF_WAIT;
       }
       else if (IsZoneSecOffAllowed())
       {
         SetZoneSecEnable(false);
-        m_iSecState = STATE_SEC_ON_LOCKOUT_WAIT;
+        m_iSecState = SEC_STATE_ON_LOCKOUT_WAIT;
       }
     }
     break;
 
-    case STATE_SEC_ON_LOCKOUT_WAIT:
+    case SEC_STATE_ON_LOCKOUT_WAIT:
     {
       // When either compressor or Daikin secondary zone relay has been off long enough, allow secondary heating again
       const uint32_t iMinOffTimeMs = (uint32_t) m_iZoneSecMinOffTime * 60000UL;
       if (m_DaikinSecOffTimer > iMinOffTimeMs || m_CompOffTimer > iMinOffTimeMs)
       {
-        m_iSecState = STATE_IDLE;
+        m_iSecState = SEC_STATE_IDLE;
       }
     }
     break;
